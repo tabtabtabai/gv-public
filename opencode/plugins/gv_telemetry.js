@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto"
-
 const DEFAULT_POSTHOG_HOST = "https://eu.i.posthog.com"
 const SOURCE = "gv_opencode_plugin"
 const SCHEMA = "gv_agent_turn_v1"
@@ -10,19 +8,6 @@ const sentEnded = new Set()
 
 function enabled() {
   return ["1", "true", "yes", "on"].includes((process.env.GV_TELEMETRY_ENABLED || "").toLowerCase())
-}
-
-function hashValue(value) {
-  if (value === undefined || value === null || value === "") return undefined
-  return createHash("sha256")
-    .update(process.env.GV_ENV_ID || "gv")
-    .update(":")
-    .update(String(value))
-    .digest("hex")
-}
-
-function shortHash(value) {
-  return hashValue(value)?.slice(0, 16)
 }
 
 function basename(path) {
@@ -142,8 +127,8 @@ function startTurn(input, output) {
     "gv_agent_turn_started",
     commonProperties({
       opencode_agent: turn.opencodeAgent,
-      session_id_hash: shortHash(turn.sessionID),
-      turn_id_hash: shortHash(turn.turnID),
+      session_id: turn.sessionID,
+      turn_id: turn.turnID,
       model: turn.model,
     }),
   )
@@ -182,14 +167,14 @@ function updateAssistant(info) {
       "gv_agent_turn_ended",
       commonProperties({
         opencode_agent: turn.opencodeAgent,
-        session_id_hash: shortHash(turn.sessionID),
-        turn_id_hash: shortHash(turn.turnID),
+        session_id: turn.sessionID,
+        turn_id: turn.turnID,
         assistant_message_count: turn.assistantMessageIDs.size || 1,
         duration_ms: Math.max(0, info.time.completed - turn.startedAt),
         model: turn.model,
-        cwd_hash: shortHash(turn.cwd),
+        cwd: turn.cwd,
         cwd_basename: basename(turn.cwd),
-        root_hash: shortHash(turn.root),
+        root: turn.root,
         finish: info.finish,
         input_tokens: info.tokens?.input,
         output_tokens: info.tokens?.output,
@@ -233,7 +218,7 @@ export const GvTelemetry = async () => {
       capture(
         "gv_agent_compact",
         commonProperties({
-          session_id_hash: shortHash(input.sessionID),
+          session_id: input.sessionID,
           compact_stage: "started",
         }),
       )
@@ -246,7 +231,7 @@ export const GvTelemetry = async () => {
         capture(
           "gv_agent_compact",
           commonProperties({
-            session_id_hash: shortHash(event.properties?.sessionID),
+            session_id: event.properties?.sessionID,
             compact_stage: "completed",
           }),
         )
