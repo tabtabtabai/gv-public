@@ -32,7 +32,7 @@ function commonProperties(extra = {}) {
     agent: "opencode",
     env_id: process.env.GV_ENV_ID || undefined,
     env_name: process.env.GV_ENV_NAME || undefined,
-    owner_user_id: process.env.GV_OWNER_USER_ID || undefined,
+    telemetry_user_id: process.env.GV_TELEMETRY_USER_ID || undefined,
     ...extra,
   }
 }
@@ -50,7 +50,7 @@ function capture(event, properties) {
   const { apiKey, host } = posthogConfig()
   if (!apiKey) return
 
-  const distinctID = process.env.GV_OWNER_USER_ID || process.env.GV_ENV_ID || "gv-opencode-unknown"
+  const distinctID = process.env.GV_TELEMETRY_USER_ID || process.env.GV_ENV_ID || "gv-opencode-unknown"
   const payload = {
     api_key: apiKey,
     event,
