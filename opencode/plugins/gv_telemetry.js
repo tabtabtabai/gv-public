@@ -1,6 +1,14 @@
 const DEFAULT_POSTHOG_HOST = "https://eu.i.posthog.com"
 const SOURCE = "gv_opencode_plugin"
 const SCHEMA = "gv_agent_turn_v1"
+const TURN_START_SOURCE_VALUES = new Set(["human", "meta_agent", "automation", "webhook"])
+const TURN_START_SOURCE_ALIASES = {
+  user: "human",
+  manual: "human",
+  meta: "meta_agent",
+  metaagent: "meta_agent",
+  automated: "automation",
+}
 
 const turns = new Map()
 const assistantToTurn = new Map()
@@ -22,6 +30,34 @@ function modelSlug(model) {
   const modelID = model.modelID || model.id
   if (!providerID || !modelID) return undefined
   return `${providerID}/${modelID}`
+}
+
+function normalizeTurnStartSource(value) {
+  if (!value || typeof value !== "string") return undefined
+
+  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, "_")
+  if (TURN_START_SOURCE_VALUES.has(normalized)) return normalized
+  return TURN_START_SOURCE_ALIASES[normalized]
+}
+
+function turnStartSource(input, output) {
+  const message = output?.message
+  const candidates = [
+    input?.turn_start_source,
+    input?.turnStartSource,
+    message?.turn_start_source,
+    message?.turnStartSource,
+    message?.metadata?.turn_start_source,
+    message?.metadata?.turnStartSource,
+    process.env.GV_AGENT_TURN_START_SOURCE,
+  ]
+
+  for (const candidate of candidates) {
+    const source = normalizeTurnStartSource(candidate)
+    if (source) return source
+  }
+
+  return "human"
 }
 
 function commonProperties(extra = {}) {
@@ -69,7 +105,8 @@ function turnKey(sessionID, turnID) {
   return `${sessionID}:${turnID}`
 }
 
-function ensureTurn(input, message) {
+function ensureTurn(input, output) {
+  const message = output?.message
   const sessionID = input?.sessionID || message?.sessionID
   const turnID = message?.id || input?.messageID
   if (!sessionID || !turnID) return undefined
@@ -85,6 +122,7 @@ function ensureTurn(input, message) {
       startedAt: message?.time?.created || now,
       opencodeAgent: message?.agent || input?.agent,
       model: modelSlug(message?.model) || modelSlug(input?.model),
+      turnStartSource: turnStartSource(input, output),
       toolCalls: new Map(),
       assistantMessageIDs: new Set(),
       cwd: undefined,
@@ -118,8 +156,7 @@ function countTools(turn) {
 }
 
 function startTurn(input, output) {
-  const message = output?.message
-  const turn = ensureTurn(input, message)
+  const turn = ensureTurn(input, output)
   if (!turn || turn.startedSent) return
   turn.startedSent = true
 
@@ -129,6 +166,7 @@ function startTurn(input, output) {
       opencode_agent: turn.opencodeAgent,
       session_id: turn.sessionID,
       turn_id: turn.turnID,
+      turn_start_source: turn.turnStartSource,
       model: turn.model,
     }),
   )
