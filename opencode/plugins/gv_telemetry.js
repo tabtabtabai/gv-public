@@ -1,12 +1,13 @@
 const DEFAULT_POSTHOG_HOST = "https://eu.i.posthog.com"
 const SOURCE = "gv_opencode_plugin"
 const SCHEMA = "gv_agent_turn_v1"
-const TURN_START_SOURCE_VALUES = new Set(["human", "meta_agent", "automation", "webhook"])
+const TURN_START_SOURCE_VALUES = new Set(["human", "meta_agent", "meta_automation", "automation", "webhook"])
 const TURN_START_SOURCE_ALIASES = {
   user: "human",
   manual: "human",
   meta: "meta_agent",
   metaagent: "meta_agent",
+  meta_automated: "meta_automation",
   automated: "automation",
 }
 
@@ -40,6 +41,26 @@ function normalizeTurnStartSource(value) {
   return TURN_START_SOURCE_ALIASES[normalized]
 }
 
+function turnStartSourceFromParts(parts = []) {
+  const textParts = parts.filter((part) => part?.type === "text")
+  const texts = textParts.map((part) => part.text || "")
+  const metadata = textParts.map((part) => part.metadata || {})
+
+  for (const item of metadata) {
+    const source = normalizeTurnStartSource(item.gvTurnStartSource)
+    if (source) return source
+  }
+
+  if (metadata.some((item) => item.metaJobCheck === true || item.metaJobPlanner === true)) return "meta_automation"
+  if (texts.some((text) => text.includes("Human reply from Slack for an incoming webhook session."))) return "human"
+  if (texts.some((text) => text.includes("Human message from Slack."))) return "human"
+  if (texts.some((text) => text.includes("Webhook source:"))) return "webhook"
+  if (texts.some((text) => text.startsWith("Incoming webhook payload:"))) return "webhook"
+  if (texts.some((text) => text.startsWith("Incoming webhook payload received with attachments."))) return "webhook"
+
+  return undefined
+}
+
 function turnStartSource(input, output) {
   const message = output?.message
   const candidates = [
@@ -49,6 +70,7 @@ function turnStartSource(input, output) {
     message?.turnStartSource,
     message?.metadata?.turn_start_source,
     message?.metadata?.turnStartSource,
+    turnStartSourceFromParts(output?.parts),
     process.env.GV_AGENT_TURN_START_SOURCE,
   ]
 
